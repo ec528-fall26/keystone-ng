@@ -155,21 +155,20 @@ which is the reference for cluster provisioning and build/deploy order. This Git
 automatically at the time of Pull Request. We were advised to rely on this testing method over
 attempting a local deployment of keycloak and the relevant keystone build. While recreating these tests
 locally is not feasable, the workflow results in the sponsor repository are public and can be found
-at the link here: [Functional/Interoperability Testing](https://github.com/cloud-plane/iam/actions/runs/48119156978)
+at the link here: [Functional/Interoperability Testing](https://github.com/cloud-plane/iam/actions/runs/47964349147/job/147134565155)
 
 ## 5. Claims and Limitations
 
 ### Results reported for the final demo
 
-- The presentation reports **55/55 focused demonstration tests passing**
+- **55/55 focused demonstration tests passing**
   across three displayed groups (9 + 30 + 16): algorithm-profile tests,
   stage 1-7 validation/replay/lifetime checks, and external-exchange handler
   checks. The middle group is a roll-up across several test modules, not one
   Cargo test filter. The detailed inventory below maps those contributions to
   their reproducible suites; it is a presentation-snapshot tally, not the
   total number of tests in every listed PR.
-- The presentation's upstream-main snapshot reports **4,731 lines added**
-  across merged PRs (including tests and docs) and **1,435 core unit tests
+- **4,731 lines added** across merged PRs (including tests and docs) and **1,435 core unit tests
   passing**.
 - The default integration suite passed **350 tests** with 156 skipped.
 - The full Raft integration suite passed **500 tests** with 6 skipped.
@@ -179,10 +178,8 @@ at the link here: [Functional/Interoperability Testing](https://github.com/cloud
   verification profile. On commit `eb0f477e`, the Actions job's `Run tests`
   step, which invokes `skaffold verify` and includes the
   `test-token-exchange-keycloak` target, passed. See the [CI job](https://github.com/cloud-plane/iam/actions/runs/47964349147/job/147134565155).
-- The [workflow run linked from the artifact documentation](https://github.com/cloud-plane/iam/actions/runs/48119156978)
+- The [workflow run](https://github.com/cloud-plane/iam/actions/runs/47964349147)
   records a successful K3s test run for the external-exchange implementation.
-  It is associated with the earlier exchange branch and is not, by itself,
-  evidence that the later #1786-specific Keycloak target ran.
 - The in-process end-to-end test
   `test_external_jwt_exchange_with_real_providers` passed 1/1. It exercises
   Keystone's real token-exchange router with test identity and JWKS providers;
@@ -200,8 +197,7 @@ at the link here: [Functional/Interoperability Testing](https://github.com/cloud
 
 The exact commands, test scope, expected assertions, and rerun instructions
 are recorded in the experiment document. Counts may change as upstream tests
-are added; use the commands and commit SHA rather than assuming a count is
-permanent.
+are added.
 
 ### Limitations
 
@@ -330,7 +326,7 @@ Assertion-specific keying, expiry skew, and capacity behavior:
 selector also reruns the existing DPoP replay tests; those are not new DPoP
 tests from #1640.
 
-The initial #1640 review snapshot also named
+The initial #1640 review snapshot also names
 `test_replay_rejected_and_other_id_or_scope_accepted`,
 `test_entry_dies_exactly_at_expires`, `test_scope_quota_does_not_evict`, and
 `test_fresh_scope_flood_sheds_load_and_keeps_live_entries`. Those standalone
@@ -420,7 +416,7 @@ are `test_external_jwt_falls_back_after_native_invalid_token`,
 `test_external_jwt_exchange_with_real_providers`. The last is the
 router-level end-to-end test using real test providers and a local JWKS fixture.
 
-Earlier PR snapshots also included
+Earlier snapshots included
 `malformed_subject_token_is_invalid_grant_without_replay_cache`,
 `system_mapping_scope_is_rejected`, `replay_cache_exposes_its_store_name`, and
 `assertion_replay_store_errors_are_labeled`. These cases were removed or
@@ -439,13 +435,7 @@ endpoint audience, unique subject/token IDs, and short expiry.
 both deployed exchanges, validates Keystone's signed tokens and mapped scope,
 role, and expiry, and confirms replay rejection.
 
-#### Earlier test names superseded before the final-demo snapshot
-
-The PR review history also contains these earlier test names. They were
-renamed, consolidated, or removed before commit
-`eb0f477e9099b57f705fea892c20cc891c4a9797`; the selectors in the experiment
-document run the surviving tests and current equivalents, not these
-intermediate names:
+### Unreviewed Items
 
 - PR #1575 API-test names:
   `test_token_exchange_success_with_jwt_type`,
