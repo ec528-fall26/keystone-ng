@@ -8,6 +8,9 @@ This document describes the complete EC528 final-demo artifact: the upstream
 Keystone changes, the course-team integration work, and the experiments that
 exercise the resulting external-JWT exchange pipeline.
 
+Our Final System Video Link Submission can be found under the "video" folder in this respository.
+The .mp4 is stored in Google Drive and access is open to anyone with the link. 
+
 The documentation lives in `ec528-fall26/keystone-ng`. The runnable Rust
 implementation and live test live in the separate
 [`millionsouls/keystone` repository](https://github.com/millionsouls/keystone),
