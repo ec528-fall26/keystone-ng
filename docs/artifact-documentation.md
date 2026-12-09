@@ -111,7 +111,7 @@ Rust must be installed on the machine. If you use VS Code, see the [official Rus
    ```
 5. Clone the OpenStack Keystone fork (our testing fork). Our code is on the `demo-3` branch, so clone that branch:
    ```sh
-   git clone -b demo-3 https://github.com/millionsouls/keystone.git
+   git clone -b final-demo https://github.com/millionsouls/keystone.git
    cd keystone
    git branch --show-current
    ```
