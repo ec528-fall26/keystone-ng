@@ -124,69 +124,10 @@ Rust must be installed on the machine. If you use VS Code, see the [official Rus
 ## 4. Running the experiments
 Run every command inside the fork clone from Setup (`millionsouls/keystone`, branch `final-demo`), not in this repo.
 
-### [1] Allowed signing algorithms
-| Item | Details |
-| --- | --- |
-| Supports | Algorithms not on the allowlist, HMAC, `alg: none`, and wrong key types are rejected (PRs #1639 and #1642). |
-| Command | See `experiments/README.md`. |
-| Expected runtime | 5 to 10 minutes on the first run (for compilation), then about 10 seconds. |
-| Expected output | `9 passed; 0 failed` |
-
-### [2] Replay cache
-| Item | Details |
-| --- | --- |
-| Supports | The same `jti` is refused the second time, a full cache keeps live entries, and the DPoP cache works as before (PR #1640). |
-| Command | See `experiments/README.md`. |
-| Expected runtime | A few seconds, the build is already done by experiment [1]. |
-| Expected output | `23 passed; 0 failed` (8 general cache, 6 assertion cache, 9 DPoP cache) |
-
-### [3] Token Default Expiry
-| Item | Details |
-| --- | --- |
-| Supports | A presented token with no expiry has a default expiration of 15 minutes applied. |
-| Command | See `experiments/README.md`. |
-| Expected runtime | A few minutes for the first compile; seconds afterward. |
-| Expected output | All tests should pass with no failures. Ignored tests are expected and are not relevant. |
-
-### [4] Service Chain Expiration
-| Item | Details |
-| --- | --- |
-| Supports | Service delegation chain for service grants should have an expiration, and generated tokens should have an expiry. |
-| Command | See `experiments/README.md`. |
-| Expected runtime | A few minutes for the first compile; seconds afterward. |
-| Expected output | All tests should pass with no failures. Ignored tests are expected and are not relevant. |
-### [5] RFC 8693 token exchange validation
-
-| Item | Details |
-| --- | --- |
-| Supports | Verifies that existing `access_token` requests still work, missing, empty, or unsupported `subject_token_type` values return `invalid_request`, and successful exchanges include `issued_token_type` (PR #1575). |
-| Command | See `experiments/README.md`. |
-| Expected runtime | The first run may take several minutes to compile. |
-| Expected output | All matching tests pass with `0 failed`. |
-
-### [6] Keycloak JWT Fixture
-
-Run this command on a checkout that  PR #1646.
-
-| Item | Details |
-| --- | --- |
-| Supports | The fixture obtains a user JWT and a service account JWT from Keycloak and checks audience of each JWT matches the exact OAuth2 token endpoint URL. | |
-| Command | `cargo test --locked -p test_federation --test keycloak_token_exchange --no-run` |
-| Expected runtime | Depends on the build cache. |
-| Expected output | Cargo builds the `keycloak_token_exchange` test executable. |
-| Current status | Passed test and merged to upstream |
-
-### [7] External JWT exchange
-
-| Item | Details |
-| --- | --- |
-| Supports | External assertion verification, identity mapping, issued-token claims and lifetime, replay rejection, fail-closed behavior, and replay configuration validation. |
-| Instructions | Follow **External JWT Exchange** in [the experiments README](../experiments/README.md#external-jwt-exchange--millionsoulskeystone10). |
-| Where to run | The root of the `millionsouls/keystone` fork checkout, branch `demo-3`. |
-| Dependencies | Rust and the system build dependencies from Section 3. No running Keystone or Keycloak is required. |
-| Expected runtime | Several minutes for an initial build; cached runs are substantially faster. |
-| Expected output | All selected tests pass with `0 failed`. Verified on commit `7aab548f`: 8 handler tests, 1 token-lifetime test, and 1 configuration-validation test passed. |
-| Limitations | Uses mocked providers and local HTTP fixtures. |
+The commands, exact expected outcomes, and live-run record are in the
+[experiment plan](../experiment/artifact-experiment.md). It distinguishes
+unit tests, the in-process router integration test, broad regression suites;
+passing one is not presented as evidence for another.
 
 ### Deployed Keycloak-to-Keystone test
 
@@ -202,7 +143,6 @@ automatically at the time of Pull Request. We were advised to rely on this testi
 attempting a local deployment of keycloak and the relevant keystone build. While recreating these tests
 locally is not feasable, the workflow results in the sponsor repository are public and can be found
 at the link here: [Functional/Interoperability Testing](https://github.com/cloud-plane/iam/actions/runs/48119156978)
-
 
 ## 5. Claims and Limitations
 ### [1] Allowed Algorithms
