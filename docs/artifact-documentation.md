@@ -1,10 +1,56 @@
-# Design Document
+# Artifact Documentation
 
-*Due in the `demo-3` branch; updated for `demo-3` and `final-demo`.*
+*Due in the `final-demo` branch*
 
 **The TA will run this document.** If they cannot follow it, you lose points.
 
 ## 1. Architecture
+
+### Goal and threat model
+
+An application or CI job authenticated by an external identity provider
+(IdP), such as Keycloak, should be able to exchange an external JWT for a
+scoped Keystone access token using [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693).
+Keystone is the trust boundary: OpenStack services rely on its access tokens,
+so an external assertion must not be trusted merely because it is a JWT.
+
+The pipeline is designed to reject malformed requests, untrusted issuers,
+wrong-audience tokens, unsafe algorithms, unmapped identities, replays, and
+tokens that would outlive the assertion. Each check fails closed.
+
+### Eight-stage exchange pipeline
+
+| Stage | Check and security property | Work |
+| --- | --- | --- |
+| 1. Request | Apply the per-client rate limit first; validate required RFC 8693 parameters and supported token types; return `issued_token_type` on success. | [cloud-plane/iam#1575](https://github.com/cloud-plane/iam/pull/1575), merged |
+| 2. Issuer | Select an enabled IdP configured for the requested domain before any key fetch. Keys come from that IdP's JWKS URL or OIDC discovery, never from a URL supplied by the token. | [cloud-plane/iam#1458](https://github.com/cloud-plane/iam/pull/1458), merged |
+| 3. Token profile | Require the external profile's exact Keystone token-endpoint audience, short maximum lifetime, and `jti`; preserve native-token validation rules. | [cloud-plane/iam#1560](https://github.com/cloud-plane/iam/pull/1560), merged |
+| 4. Algorithm | Check the JWT algorithm against an explicit public-key allowlist before looking up a key. External profiles allow RS256 and ES256 by default; reject `none`, HMAC, and key/algorithm type mismatches. | [cloud-plane/iam#1639](https://github.com/cloud-plane/iam/pull/1639) and [cloud-plane/iam#1642](https://github.com/cloud-plane/iam/pull/1642), merged |
+| 5. Mapping | Apply the issuer-bound token-exchange mapping to verified claims. The mapping determines the Keystone identity and authorization; no matching rule means rejection. | [cloud-plane/iam#1622](https://github.com/cloud-plane/iam/pull/1622), merged |
+| 6. Replay | Record `(domain, issuer, jti)` through assertion `exp` plus 60 seconds and reject a second use. Keep live entries when capacity is exhausted and fail with HTTP 503 rather than evicting one. | [cloud-plane/iam#1640](https://github.com/cloud-plane/iam/pull/1640), merged |
+| 7. Expiry | A newly issued token cannot outlive its input. General tokens without expiry receive a 15-minute default; service-grant expiry follows grant expiry, client maximum lifetime, then access-token lifetime. External JWTs still require their own `exp`. | [cloud-plane/iam#1459](https://github.com/cloud-plane/iam/pull/1459), [cloud-plane/iam#1616](https://github.com/cloud-plane/iam/pull/1616), and [cloud-plane/iam#1645](https://github.com/cloud-plane/iam/pull/1645); cloud-plane/iam#1645 was in review at the presentation snapshot |
+| 8. Orchestration | Keep native-token handling unchanged; only attempt external validation when the native validator cannot decode the subject token. Verify, map, record replay state, hydrate identity, then issue a scoped, signed token with a fresh `jti`. | [millionsouls/keystone#10](https://github.com/millionsouls/keystone/pull/10) is the demo integration; [cloud-plane/iam#1774](https://github.com/cloud-plane/iam/pull/1774) was in review at the presentation snapshot |
+
+The endpoint is `POST /v4/oauth2/{domain_id}/token`. For a successful
+exchange, Keystone returns an access token for the mapped identity and
+authorization scope. The token lifetime is bounded by the assertion expiry
+and Keystone's configured lifetime.
+
+### Team contributions and project status
+
+The presentation's upstream status snapshot was **December 7, 2026**: 10 of
+12 upstream implementation PRs merged and 2 in review. PR status can change;
+the links above are authoritative. [millionsouls/keystone#10](https://github.com/millionsouls/keystone/pull/10)
+is demo-branch integration work, not an upstream merge.
+
+| Contributor | Pipeline contributions |
+| --- | --- |
+| Thinh Nguyen | Issuer verification, claim mapping, algorithm allowlist, replay cache: cloud-plane/iam#1458, cloud-plane/iam#1622, cloud-plane/iam#1639, cloud-plane/iam#1642, cloud-plane/iam#1640 |
+| Dominic Murphy | External-token validation profile and end-to-end handler: cloud-plane/iam#1560 and cloud-plane/iam#1774; demo integration: millionsouls/keystone#10; live test: cloud-plane/iam#1786 |
+| Zebang Li | RFC 8693 request validation and Keycloak test fixture: cloud-plane/iam#1575 and cloud-plane/iam#1646 |
+| Kevin Wang | Token and service-grant lifetime handling: cloud-plane/iam#1459, cloud-plane/iam#1616, cloud-plane/iam#1645 |
+
+### Unpresented work since Demo-3
 
 1. [Issue](https://github.com/openstack-experimental/keystone/issues/1636) :: [PR](https://github.com/openstack-experimental/keystone/pull/1639) :: Each token validation profile now has a list of allowed signing algorithms. External tokens accept RS256 and ES256 by default. HMAC and `alg: none` tokens are rejected. Merged. Code diff under: `src/demo-3/allowed-algorithms/1639.patch`
 2. [Issue](https://github.com/openstack-experimental/keystone/issues/1636) :: [PR](https://github.com/openstack-experimental/keystone/pull/1642) :: Follow-up to #1639 for the maintainer's review: an allowlist instead of a banned list, a separate error for a bad list, and wrong-key-type tests. Code diff under: `src/demo-3/allowed-algorithms/1642.patch`
