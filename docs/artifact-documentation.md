@@ -52,6 +52,12 @@ is demo-branch integration work, not an upstream merge.
 
 ### Unpresented work since Demo-3
 
+1. [Issues cloud-plane/iam#1018](https://github.com/cloud-plane/iam/issues/1018) and [cloud-plane/iam#945](https://github.com/cloud-plane/iam/issues/945) :: [PR cloud-plane/iam#1774](https://github.com/cloud-plane/iam/pull/1774) :: Adds the upstream external-JWT exchange handler. Keystone verifies assertions from configured identity providers, maps verified claims to a Keystone identity and authorization scope, rejects replays, and issues a signed access token whose lifetime cannot exceed the assertion's expiry. Native-token exchange behavior is preserved. In review as of December 8, 2026.
+
+2. [Issue cloud-plane/iam#1366](https://github.com/cloud-plane/iam/issues/1366) :: [PR cloud-plane/iam#1786](https://github.com/cloud-plane/iam/pull/1786) :: Adds live Keycloak-to-Keystone exchange coverage for user and service-account JWTs. The test deploys against real Keycloak and Keystone services, verifies the issued Keystone tokens and their mapped scope, role, and expiry, then confirms replay rejection. This test-only draft is stacked on #1774 and may need retargeting after that dependency merges. The Skaffold `Run tests` step, including the Keycloak exchange target, passed in the December 8 CI run; a later advisory Tempest step reported unrelated failures in credential/OAuth-consumer tests.
+
+3. Several additional PRs presented in Demo-3 have since been revised, iterated, and merged into the upstream. 
+
 1. [Issue](https://github.com/openstack-experimental/keystone/issues/1636) :: [PR](https://github.com/openstack-experimental/keystone/pull/1639) :: Each token validation profile now has a list of allowed signing algorithms. External tokens accept RS256 and ES256 by default. HMAC and `alg: none` tokens are rejected. Merged. Code diff under: `src/demo-3/allowed-algorithms/1639.patch`
 2. [Issue](https://github.com/openstack-experimental/keystone/issues/1636) :: [PR](https://github.com/openstack-experimental/keystone/pull/1642) :: Follow-up to #1639 for the maintainer's review: an allowlist instead of a banned list, a separate error for a bad list, and wrong-key-type tests. Code diff under: `src/demo-3/allowed-algorithms/1642.patch`
 3. [Issue](https://github.com/openstack-experimental/keystone/issues/1636) :: [PR](https://github.com/openstack-experimental/keystone/pull/1640) :: A replay cache that remembers the `jti` of external tokens so the same token cannot be used twice. Code diff: `src/demo-3/replay-cache/1640.patch`.
