@@ -158,10 +158,17 @@ locally is not feasable, the workflow results in the sponsor repository are publ
 at the link here: [Functional/Interoperability Testing](https://github.com/cloud-plane/iam/actions/runs/48119156978)
 
 ## 5. Claims and Limitations
+
 ### Results reported for the final demo
 
-- **55/55 focused demonstration tests passing**
-- >**4,731 lines added**
+- The presentation reports **55/55 focused demonstration tests passing**
+  across three displayed groups (9 + 30 + 16): algorithm-profile tests,
+  stage 1-7 validation/replay/lifetime checks, and external-exchange handler
+  checks. The middle group is a roll-up across several test modules, not one
+  Cargo test filter. The detailed inventory below maps those contributions to
+  their reproducible suites; it is a presentation-snapshot tally, not the
+  total number of tests in every listed PR.
+- The presentation's upstream-main snapshot reports **4,731 lines added**
   across merged PRs (including tests and docs) and **1,435 core unit tests
   passing**.
 - The default integration suite passed **350 tests** with 156 skipped.
@@ -172,6 +179,19 @@ at the link here: [Functional/Interoperability Testing](https://github.com/cloud
   verification profile. On commit `eb0f477e`, the Actions job's `Run tests`
   step, which invokes `skaffold verify` and includes the
   `test-token-exchange-keycloak` target, passed. See the [CI job](https://github.com/cloud-plane/iam/actions/runs/47964349147/job/147134565155).
+- The [workflow run linked from the artifact documentation](https://github.com/cloud-plane/iam/actions/runs/48119156978)
+  records a successful K3s test run for the external-exchange implementation.
+  It is associated with the earlier exchange branch and is not, by itself,
+  evidence that the later #1786-specific Keycloak target ran.
+- The in-process end-to-end test
+  `test_external_jwt_exchange_with_real_providers` passed 1/1. It exercises
+  Keystone's real token-exchange router with test identity and JWKS providers;
+  it is separate from the deployed Keycloak run.
+- The live Keycloak target runs both
+  `keycloak_issues_user_and_service_account_subjects` and
+  `keycloak_user_and_service_account_jwts_exchange_to_keystone_tokens`.
+  Together they test the Keycloak JWT fixtures and the deployed exchange for
+  both user and service-account subjects.
 - That same K3s job later reported five failures in its advisory Tempest
   identity-compatibility step (credential/OAuth-consumer endpoints). That
   step is configured `continue-on-error`; these failures are distinct from
@@ -180,7 +200,8 @@ at the link here: [Functional/Interoperability Testing](https://github.com/cloud
 
 The exact commands, test scope, expected assertions, and rerun instructions
 are recorded in the experiment document. Counts may change as upstream tests
-are added.
+are added; use the commands and commit SHA rather than assuming a count is
+permanent.
 
 ### Limitations
 
@@ -201,71 +222,253 @@ are added.
   cleanup by the operator.
 
 ### Functionality Tests Contributed to the Test Suites
-#### Verification tests (#1639)
-- `external_profile_defaults_to_rs256_and_es256`
-- `external_profile_accepts_configured_ps256`
-- `external_profile_accepts_configured_eddsa`
-- `external_profile_rejects_algorithm_outside_configured_list`
-- `external_profile_rejects_hs256_token`
-- `external_profile_rejects_alg_none_token`
-- `profile_never_allows_hmac_or_an_empty_list` (renamed in #1642)
 
-#### Verification tests (#1642)
-- `profile_allows_only_public_key_algorithms_and_not_an_empty_list`
-- `external_profile_rejects_es256_token_against_an_rsa_only_jwks`
-- `external_profile_rejects_rs256_token_against_an_ec_only_jwks`
+The tests below cover the implementation PRs listed above, the demo
+integration, and the live-test PR. Some suites evolved during review; this is
+a functional inventory, not a sum that should be expected to equal the
+presentation's 55-test tally. The experiment document provides runnable Cargo
+selectors for every suite in the pinned final-demo snapshot, including both
+end-to-end tests; superseded test names are identified as historical below.
 
-#### Replay-cache tests (#1640)
-- `test_replay_rejected_and_other_id_or_scope_accepted`
-- `test_entry_dies_exactly_at_expires`
-- `test_scope_quota_does_not_evict`
-- `test_fresh_scope_flood_sheds_load_and_keeps_live_entries`
-- `test_expired_entries_free_room`
-- `test_reusing_expired_id_does_not_inflate_count`
-- `test_overwrite_allowed_at_quota`
-- `test_purge_expired`
+#### Issuer and JWKS verification - PR #1458
 
-#### Assertion replay-cache tests (#1640)
-- `test_second_use_of_a_jti_is_refused`
-- `test_same_jti_is_independent_per_domain_and_issuer`
-- `test_scope_is_injective`
-- `test_entry_lives_until_exp_plus_skew`
-- `test_one_issuer_cannot_fill_the_cache`
-- `test_purge_expired`
+Issuer extraction is intentionally not signature verification:
+`extract_issuer_returns_iss_claim`,
+`extract_issuer_does_not_verify_signature`,
+`extract_issuer_rejects_missing_or_non_string_iss`,
+`extract_issuer_rejects_malformed_tokens`, and
+`extract_issuer_rejects_alg_none`.
 
-#### Token exchange handler tests — PR #1575 (merged)
+The external-token verification tests cover trust selection, exact issuer and
+audience checks, key selection, signatures, token expiry, configured JWKS, and
+OIDC discovery:
+`verify_external_jwt_accepts_valid_token`,
+`verify_external_jwt_requires_exact_issuer_match`,
+`verify_external_jwt_rejects_untrusted_issuer_without_network_io`,
+`verify_external_jwt_untrusted_issuer_is_not_logged`,
+`verify_external_jwt_rejects_empty_trusted_list`,
+`verify_external_jwt_rejects_empty_audiences`,
+`verify_external_jwt_prefers_static_jwks_url_over_discovery`,
+`verify_external_jwt_rejects_tampered_payload`,
+`verify_external_jwt_rejects_tampered_signature`,
+`verify_external_jwt_rejects_signature_from_other_key_under_trusted_kid`,
+`verify_external_jwt_rejects_unknown_kid`,
+`verify_external_jwt_rejects_discovery_issuer_mismatch`,
+`verify_external_jwt_rejects_expired_token`,
+`verify_external_jwt_rejects_wrong_audience`,
+`verify_external_jwt_rejects_symmetric_algorithm`, and
+`verify_external_jwt_propagates_jwks_fetch_failure`.
 
-- `test_token_exchange_accepts_access_token_subject_type` — checks that an existing `access_token` request still works.
-- `test_token_exchange_accepts_keystone_subject_type` — checks that the Keystone-specific token type is accepted.
-- `test_token_exchange_missing_subject_token_type_is_invalid_request` — checks that omitting the type returns `invalid_request`.
-- `test_token_exchange_empty_subject_token_type_is_invalid_request` — checks that `subject_token_type=` returns `invalid_request`.
-- `test_token_exchange_unsupported_subject_token_type_is_invalid_request` — checks that an unknown type returns `invalid_request`.
-- `test_token_exchange_rate_limit_precedes_subject_token_type_validation` — checks that rate limiting runs before type validation.
-- `test_token_exchange_rejects_actor_token`, `test_token_exchange_rejects_actor_token_type`, and `test_token_exchange_rejects_resource_even_if_empty_or_repeated` — check that unsupported parameters are rejected.
-- `test_token_exchange_rejects_unsupported_scope_without_issuing_token` — checks that an unsupported scope does not result in a new token.
+#### Subject-token validation profiles - PR #1560
 
-#### Token exchange API tests — PR #1575 (merged)
+The profile tests cover short-lived external assertions, JWT-SVID-shaped
+claims, exact endpoint audience, issuer allowlists, required claims, and
+maximum token age/lifetime:
+`test_openstack_subject_token_accepts_narrowed_openstack_audience`,
+`subject_token_profile_accepts_short_lived_assertion`,
+`subject_token_profile_accepts_jwt_svid_claims`,
+`subject_token_profile_rejects_bad_signature_and_algorithm`,
+`subject_token_profile_rejects_untrusted_issuer`,
+`subject_token_profile_requires_exact_endpoint_audience`,
+`subject_token_profile_does_not_require_jti`,
+`subject_token_profile_enforces_maximum_lifetime_and_age`,
+`subject_token_profile_rejects_empty_issuer_allowlist`,
+`subject_token_profile_requires_exp_issuer_and_audience`,
+`jwt_svid_profile_accepts_spire_shaped_claims`,
+`jwt_svid_profile_issuer_is_optional_but_checked_when_listed`,
+`jwt_svid_profile_requires_sub_exp_iat_and_aud`,
+`jwt_svid_profile_audience_must_contain_the_configured_one`,
+`jwt_svid_profile_enforces_300_second_ttl_and_age`,
+`jwt_svid_profile_rejects_foreign_signer_and_unlisted_algorithms`, and
+`jwt_svid_profile_rejects_an_empty_audience_configuration`.
 
-- `test_token_exchange_success_with_jwt_type` and `test_token_exchange_success_with_keystone_type` — cover successful exchange through the existing Keystone validation path.
-- `test_token_exchange_requires_subject_token_type` and `test_token_exchange_rejects_unsupported_subject_token_type` — check that the HTTP API rejects missing and unsupported types.
-- `test_token_exchange_rejects_unsupported_rfc8693_parameters` — checks rejection of unsupported request parameters at the API level.
-- `test_token_exchange_accepts_requested_output_type_and_scope` — checks that a valid request succeeds and the response reports the issued token type and scope.
+#### Mapping-source encoding - PR #1622
 
-#### External JWT exchange tests — millionsouls/keystone#10
+These tests keep token-exchange mapping sources issuer-specific and
+unambiguous through API/core conversions and serialization:
+`test_token_exchange_to_string_key`,
+`test_token_exchange_key_has_no_extra_separator`,
+`test_token_exchange_key_is_not_a_prefix_of_another`,
+`test_token_exchange_key_encoding_is_injective`,
+`test_token_exchange_keys_differ_per_issuer`,
+`test_token_exchange_serde_shape`, and
+`test_token_exchange_source_round_trips_through_core`.
 
-- `issuer_extraction_only_selects_a_candidate` — checks that issuer extraction selects a candidate provider rather than establishing trust.
-- `production_handler_fails_closed_before_mapping_without_replay_cache` — checks that unavailable replay protection blocks exchange before mapping.
-- `external_exchange_verifies_maps_mints_claims_and_rejects_replay` — exercises external dispatch, verification, mapping, issued claims and expiry, then rejects reuse of the assertion.
-- `external_exchange_rejects_untrusted_issuer_before_mapping` — rejects an issuer without a trusted provider.
-- `external_exchange_rejects_bad_signatures_audiences_and_expired_tokens` — rejects invalid signatures, incorrect audiences, and expired assertions.
-- `unmatched_mapping_does_not_consume_replay_capacity` — verifies that missing mappings neither hydrate identities nor consume replay-cache entries.
-- `replay_cache_quota_errors_fail_closed` — checks that replay-capacity errors produce HTTP 503 rather than allowing exchange.
-- `identity_provider_discovery_resolves_jwks` — checks JWKS resolution through a local OIDC discovery fixture.
-- `external_token_expiry_never_exceeds_assertion_expiry` — checks both expiry ceilings and rejection when no positive lifetime remains.
+#### External signing-algorithm profile - PRs #1639 and #1642
 
-These tests cover the demo integration. They do not constitute a live external identity provider system test.
+The nine distinct tests verify defaults, configured algorithms, rejection of
+disallowed algorithms, HMAC and `none`, invalid algorithm lists, and RSA/EC
+key-type mismatches:
+`external_profile_defaults_to_rs256_and_es256`,
+`external_profile_accepts_configured_ps256`,
+`external_profile_accepts_configured_eddsa`,
+`external_profile_rejects_algorithm_outside_configured_list`,
+`external_profile_rejects_hs256_token`,
+`external_profile_rejects_alg_none_token`,
+`profile_allows_only_public_key_algorithms_and_not_an_empty_list`,
+`external_profile_rejects_es256_token_against_an_rsa_only_jwks`, and
+`external_profile_rejects_rs256_token_against_an_ec_only_jwks`.
+The original `profile_never_allows_hmac_or_an_empty_list` case was replaced
+by the more specific public-key-only test during #1642.
 
-#### Keycloak JWT fixture — PR #1646 (merged)
+#### Replay-cache and assertion-replay tests - PR #1640
 
-- `keycloak_issues_user_and_service_account_subjects` — prepares a user JWT and a service account JWT from Keycloak. It checks that both tokens name Keystone’s exact token endpoint as their audience and have distinct subject and token IDs.
-- The fixture covers JWT issuancew and claim checks.
+The shared `SingleUseStore` conformance suite runs through
+`suite_passes_for_local_store` and `suite_passes_with_domain_bound`.
+
+Assertion-specific keying, expiry skew, and capacity behavior:
+`test_jwt_svid_replay_id_ignores_the_signature`,
+`test_jwt_svid_is_refused_a_second_time_across_nodes_of_one_trust_domain`,
+`test_second_use_of_a_jti_is_refused`,
+`test_empty_jti_is_refused`,
+`test_same_jti_is_independent_per_domain_and_issuer`,
+`test_scope_is_injective`,
+`test_entry_lives_until_exp_plus_skew`,
+`test_one_issuer_cannot_fill_the_cache`,
+`test_one_domain_cannot_fill_the_cache`,
+`test_lifetime_bound_matches_profile`, and `test_cleanup`. The regression
+selector also reruns the existing DPoP replay tests; those are not new DPoP
+tests from #1640.
+
+The initial #1640 review snapshot also named
+`test_replay_rejected_and_other_id_or_scope_accepted`,
+`test_entry_dies_exactly_at_expires`, `test_scope_quota_does_not_evict`, and
+`test_fresh_scope_flood_sheds_load_and_keeps_live_entries`. Those standalone
+cache tests were superseded by the shared conformance suite before the pinned
+final-demo snapshot. Similarly, the earlier profile test
+`jwt_svid_client_assertion_profile_requires_jti_and_iat` was superseded by the
+current JWT-SVID profile tests listed above.
+
+#### Token and service-grant lifetime tests - PRs #1459, #1616, and #1645
+
+Token-exchange lifetime tests cover the subject-token and credential expiry
+caps, default lifetime, invalid/non-positive lifetimes, and incompatible
+subjects:
+`test_build_token_exchange_claims_for_app_cred`,
+`test_build_token_exchange_claims_caps_at_subject_token_expiry`,
+`test_build_token_exchange_claims_caps_at_app_credential_expiry`,
+`test_build_token_exchange_claims_uses_default_when_credentials_live_longer`,
+`test_build_token_exchange_claims_applies_default_when_no_expiry_present`,
+`test_build_token_exchange_claims_rejects_expiry_equal_to_iat`,
+`test_build_token_exchange_claims_skips_app_credential_term_without_expiry`,
+`test_build_token_exchange_claims_rejects_non_positive_lifetime`,
+`test_build_token_exchange_claims_rejects_cross_domain_subject`, and
+`test_build_token_exchange_claims_rejects_non_user_principal`.
+
+Handler and integration checks cover expired inputs and the cap at a
+short-lived application credential:
+`test_exchange_error_conversion`,
+`test_token_exchange_rejects_already_expired_app_cred`,
+`test_token_exchange_rejects_app_cred_expiring_now`,
+`test_token_exchange_rejects_expired_subject_token`, and
+`test_token_exchange_caps_expiry_at_short_lived_app_credential`.
+The helper-level cap is also covered by
+`external_token_expiry_never_exceeds_assertion_expiry`.
+
+Service-grant lifetime coverage includes
+`test_create_enforces_lifetime_and_caps`,
+`test_create_enforces_deployment_backstop`,
+`test_redeem_applies_current_max_grant_lifetime`, and
+`test_redeem_valid_until_is_earliest_end`.
+
+#### RFC 8693 request validation - PR #1575
+
+The token-exchange handler tests exercise accepted token types, required and
+unsupported request fields, rate-limit ordering, and rejection of unsupported
+RFC 8693 parameters:
+`test_token_exchange_accepts_access_token_subject_type`,
+`test_token_exchange_accepts_keystone_subject_type`,
+`test_token_exchange_accepts_requested_access_token_type_and_scope`,
+`test_token_exchange_rejects_unsupported_requested_token_types`,
+`test_token_exchange_rejects_actor_token`,
+`test_token_exchange_rejects_actor_token_type`,
+`test_token_exchange_rejects_resource_even_if_empty_or_repeated`,
+`test_token_exchange_rejects_unsupported_scope_without_issuing_token`,
+`test_token_exchange_missing_subject_token_is_invalid_request`,
+`test_token_exchange_empty_subject_token_is_invalid_request`,
+`test_token_exchange_missing_subject_token_type_is_invalid_request`,
+`test_token_exchange_empty_subject_token_type_is_invalid_request`,
+`test_token_exchange_rate_limit_precedes_subject_token_type_validation`, and
+`test_token_exchange_unsupported_subject_token_type_is_invalid_request`.
+
+#### External assertion exchange - demo PR #10 and upstream PR #1774
+
+The handler tests cover fail-closed replay storage, invalid assertions,
+issuer and subject checks, replay, mapping order, and provider discovery:
+`production_handler_fails_closed_before_mapping_without_replay_cache`,
+`external_exchange_verifies_maps_mints_claims_and_rejects_replay`,
+`concurrent_exchange_consumes_assertion_only_once`,
+`external_exchange_rejects_untrusted_issuer_before_mapping`,
+`external_exchange_rejects_oversized_issuer_before_lookup`,
+`external_exchange_rejects_bound_subject_before_mapping`,
+`external_exchange_rejects_bad_signatures_audiences_and_expired_tokens`,
+`unmatched_assertion_does_not_consume_a_replay_entry`,
+`local_mapping_is_rejected_before_hydration_or_replay_consumption`,
+`foreign_mapping_scope_is_rejected_without_consuming_replay`,
+`full_replay_cache_rejects_before_identity_hydration`,
+`unavailable_replay_store_rejects_before_identity_hydration`,
+`invalid_jti_and_expired_within_skew_do_not_consume_entries`, and
+`identity_provider_discovery_resolves_jwks`.
+
+Related orchestration, mapping, replay observability, and real-provider tests
+are `test_external_jwt_falls_back_after_native_invalid_token`,
+`test_changed_ruleset_is_rejected_before_hydration`,
+`discover_jwks_accepts_minimal_metadata_without_weakening_login`,
+`discover_jwks_rejects_issuer_mismatch`,
+`assertion_replay_metric_has_bounded_labels`,
+`assertion_replay_context_is_signed_and_round_trips`, and
+`test_external_jwt_exchange_with_real_providers`. The last is the
+router-level end-to-end test using real test providers and a local JWKS fixture.
+
+Earlier PR snapshots also included
+`malformed_subject_token_is_invalid_grant_without_replay_cache`,
+`system_mapping_scope_is_rejected`, `replay_cache_exposes_its_store_name`, and
+`assertion_replay_store_errors_are_labeled`. These cases were removed or
+consolidated before the pinned final-demo snapshot; the current handler,
+mapping, and metrics tests above cover the surviving behavior.
+The earlier
+`test_build_token_exchange_claims_rejects_missing_subject_expiry` case was
+replaced by the default-expiry behavior added in #1616.
+
+#### Keycloak fixture and live exchange - PRs #1646 and #1786
+
+`keycloak_issues_user_and_service_account_subjects` obtains a user JWT and a
+service-account JWT and checks the expected issuer, exact Keystone token
+endpoint audience, unique subject/token IDs, and short expiry.
+`keycloak_user_and_service_account_jwts_exchange_to_keystone_tokens` performs
+both deployed exchanges, validates Keystone's signed tokens and mapped scope,
+role, and expiry, and confirms replay rejection.
+
+#### Earlier test names superseded before the final-demo snapshot
+
+The PR review history also contains these earlier test names. They were
+renamed, consolidated, or removed before commit
+`eb0f477e9099b57f705fea892c20cc891c4a9797`; the selectors in the experiment
+document run the surviving tests and current equivalents, not these
+intermediate names:
+
+- PR #1575 API-test names:
+  `test_token_exchange_success_with_jwt_type`,
+  `test_token_exchange_success_with_keystone_type`,
+  `test_token_exchange_requires_subject_token_type`,
+  `test_token_exchange_rejects_unsupported_rfc8693_parameters`, and
+  `test_token_exchange_accepts_requested_output_type_and_scope`.
+- PR #1640 and demo PR #10 cache/handler names:
+  `test_replay_rejected_and_other_id_or_scope_accepted`,
+  `test_entry_dies_exactly_at_expires`,
+  `test_scope_quota_does_not_evict`,
+  `test_fresh_scope_flood_sheds_load_and_keeps_live_entries`,
+  `issuer_extraction_only_selects_a_candidate`,
+  `unmatched_mapping_does_not_consume_replay_capacity`, and
+  `replay_cache_quota_errors_fail_closed`.
+- PR #1645 service-grant names:
+  `test_validate_rejects_zero_access_token_lifetime`,
+  `test_delegation_policy_validate`,
+  `test_update_rejects_invalid_max_grant_lifetime`,
+  `test_create_defaults_to_effective_roles_without_default_expiry`,
+  `test_create_without_any_lifetime_never_expires`,
+  `test_create_keeps_explicit_expiry_without_client_lifetime`,
+  `test_create_invalid_client_lifetime_is_a_provider_error`,
+  `test_redeem_does_not_apply_max_grant_lifetime_after_creation`, and
+  `test_redeem_valid_until_uses_explicit_grant_expiry`.
+
