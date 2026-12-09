@@ -115,14 +115,14 @@ Rust must be installed on the machine. If you use VS Code, see the [official Rus
    cd keystone
    git branch --show-current
    ```
-6. The last command should print `demo-3`.
+6. The last command should print `final-demo`.
 7. Keystone needs `protoc` to build. On macOS, run `brew install protobuf`. On Ubuntu, run:
    ```sh
    sudo apt-get install protobuf-compiler pkg-config libssl-dev
    ```
 
 ## 4. Running the experiments
-Run every command inside the fork clone from Setup (`millionsouls/keystone`, branch `demo-3`), not in this repo.
+Run every command inside the fork clone from Setup (`millionsouls/keystone`, branch `final-demo`), not in this repo.
 
 ### [1] Allowed signing algorithms
 | Item | Details |
@@ -187,6 +187,21 @@ Run this command on a checkout that  PR #1646.
 | Expected runtime | Several minutes for an initial build; cached runs are substantially faster. |
 | Expected output | All selected tests pass with `0 failed`. Verified on commit `7aab548f`: 8 handler tests, 1 token-lifetime test, and 1 configuration-validation test passed. |
 | Limitations | Uses mocked providers and local HTTP fixtures. |
+
+### Deployed Keycloak-to-Keystone test
+
+One test we report is the **Functional and interoperability testing** GitHub Actions workflow. 
+It provisions an ephemeral K3s cluster, builds and deploys Keystone and its dependencies (including
+Keycloak), then runs the Skaffold verification targets. No developer-managed
+Keycloak credentials or existing cloud are required for that workflow. This demos our end-to-end 
+full system live run. 
+
+To run this test, we use the GitHub workflow in [functional.yml](https://github.com/cloud-plane/iam/blob/main/.github/workflows/functional.yml)
+which is the reference for cluster provisioning and build/deploy order. This GitHub actions runs
+automatically at the time of Pull Request. We were advised to rely on this testing method over
+attempting a local deployment of keycloak and the relevant keystone build. While recreating these tests
+locally is not feasable, the workflow results in the sponsor repository are public and can be found
+at the link here: [Functional/Interoperability Testing](https://github.com/cloud-plane/iam/actions/runs/48119156978)
 
 
 ## 5. Claims and Limitations
