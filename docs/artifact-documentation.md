@@ -50,6 +50,8 @@ is demo-branch integration work, not an upstream merge.
 | Zebang Li | RFC 8693 request validation and Keycloak test fixture: cloud-plane/iam#1575 and cloud-plane/iam#1646 |
 | Kevin Wang | Token and service-grant lifetime handling: cloud-plane/iam#1459, cloud-plane/iam#1616, cloud-plane/iam#1645 |
 
+For a fine detail overview of each completed task, we recommend reading through the Pull Request descriptions. 
+
 ### Unpresented work since Demo-3
 
 1. [Issues cloud-plane/iam#1018](https://github.com/cloud-plane/iam/issues/1018) and [cloud-plane/iam#945](https://github.com/cloud-plane/iam/issues/945) :: [PR cloud-plane/iam#1774](https://github.com/cloud-plane/iam/pull/1774) :: Adds the upstream external-JWT exchange handler. Keystone verifies assertions from configured identity providers, maps verified claims to a Keystone identity and authorization scope, rejects replays, and issues a signed access token whose lifetime cannot exceed the assertion's expiry. Native-token exchange behavior is preserved. In review as of December 8, 2026.
