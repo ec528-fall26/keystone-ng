@@ -157,6 +157,29 @@ attempting a local deployment of keycloak and the relevant keystone build. While
 locally is not feasable, the workflow results in the sponsor repository are public and can be found
 at the link here: [Functional/Interoperability Testing](https://github.com/cloud-plane/iam/actions/runs/47964349147/job/147134565155)
 
+### What the GitHub Actions live exchange test does
+
+The `test-token-exchange-keycloak` target runs two tests:
+
+1. `keycloak_issues_user_and_service_account_subjects` creates an isolated
+   Keycloak realm and obtains a user JWT and a service-account JWT. It checks
+   issuer, exact Keystone token-endpoint audience, username, unique subject
+   and token ID, and a short expiry.
+2. `keycloak_user_and_service_account_jwts_exchange_to_keystone_tokens`
+   configures a trusted Keycloak issuer, an issuer-bound ephemeral identity
+   mapping, and a confidential OAuth2 client; exchanges both JWTs at
+   Keystone's real `/v4/oauth2/{domain}/token` endpoint; verifies each
+   Keystone access-token signature against Keystone's JWKS; checks
+   `issued_token_type`, bearer token type, mapped username, domain scope,
+   `reader` role, and expiry no later than the subject assertion; then
+   repeats the user assertion and expects HTTP 400 `invalid_grant`.
+
+**Expected result:** the Skaffold `Run tests` step exits successfully. In the
+recorded run, that step passed and included the Keycloak exchange target.
+The enclosing K3s check completed successfully. This cannot be tested locally
+and would require the workflow trigger via another Pull Request to reproduce. 
+Please see the verified test results in the production repository. 
+
 ## 5. Claims and Limitations
 
 ### Results reported for the final demo
