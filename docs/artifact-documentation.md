@@ -12,7 +12,7 @@
 4. [Issue](https://github.com/openstack-experimental/keystone/issues/1353) :: [PR](https://github.com/openstack-experimental/keystone/pull/1616) :: Follow-up to the previous token-expiration PR. Applies a default expiration when a token has none, rather than silently dropping the token or returning an error.
 5. [No Direct Issue](https://github.com/openstack-experimental/keystone/issues/1353) :: [PR](https://github.com/openstack-experimental/keystone/pull/1645) :: At the project mentor's request, checks the service-grant chain and applies a default expiration to service grants. The expiration follows this priority: the grant's specific expiration, the client's `max_grant_lifetime`, and finally `default_access_lifetime`.
 6. [Issue](https://github.com/openstack-experimental/keystone/issues/1354) :: [PR](https://github.com/openstack-experimental/keystone/pull/1575) :: Added RFC 8693 request validation to Keystone’s token exchange endpoint. Missing, empty, or unsupported subject token types return `invalid_request`, and successful responses include `issued_token_type`. Merged. Code diff: `src/demo-3/1575.patch`.
-7. [Issue](https://github.com/openstack-experimental/keystone/issues/1366) :: [PR](https://github.com/openstack-experimental/keystone/pull/1646) :: Added a test fixture for user and service account JWTs from Keycloak. The full token exchange test in k3s is still in progress.
+7. [Issue](https://github.com/openstack-experimental/keystone/issues/1366) :: [PR](https://github.com/openstack-experimental/keystone/pull/1646) :: Added a fixture for user and service account JWTs from Keycloak and check each token's auidence. Make sure it is match the endpoint URL. Merged upstream. 
 8. [Issues #1018 and #945](https://github.com/openstack-experimental/keystone/issues/1018) :: [PR](https://github.com/millionsouls/keystone/pull/10) :: Connected external JWT assertions to the RFC 8693 token-exchange endpoint. Keystone verifies assertions using trusted identity-provider configuration, maps their claims to an identity and authorization scope, and issues a scoped Keystone access token whose lifetime cannot exceed the assertion's expiry. The demo branch also integrates a cherry-picked snapshot of the replay cache from openstack-experimental/keystone#1640. This work was merged into the fork's `demo-3` branch; upstream merging is pending OpenStack collaborator review of the dependencies.
 
 ## 2. Design decisions
@@ -59,7 +59,7 @@ Permanent or overly long-lived service grants are dangerous because they violate
 2. **Use the exact audience Keystone advertises.** The test uses Keystone’s advertised token endpoint as the sole audience for both JWTs. For example, if Keystone advertises `http://keystone-rs.local/v4/oauth2/default/token`, that exact URL must appear in `aud`. The test also checks the issuer, usernames, distinct subject and token IDs, and short token lifetimes.
 3. **Make setup failures visible.** The test fails rather than silently skipping when it cannot reach Keystone.
 
-**Status.** [PR #1646](https://github.com/openstack-experimental/keystone/pull/1646) is a draft. It prepares the inputs for #1366. 
+**Status.** [PR #1646](https://github.com/openstack-experimental/keystone/pull/1646) was merged upstream, and the required `k3s-test` job passed. The fixture include JWT issuance and claim checks for #1366.
 
 ### 5. External JWT exchange
 
@@ -152,17 +152,17 @@ Run every command inside the fork clone from Setup (`millionsouls/keystone`, bra
 | Expected runtime | The first run may take several minutes to compile. |
 | Expected output | All matching tests pass with `0 failed`. |
 
-### [6] Keycloak JWT Test Setup
+### [6] Keycloak JWT Fixture
 
-Run this experiment on a checkout that contains draft PR #1646.
+Run this command on a checkout that  PR #1646.
 
 | Item | Details |
 | --- | --- |
-| Supports | Builds the test that prepares two kinds of JWTs from Keycloak: one for a user and one for a client account. The test checks that both tokens name Keystone’s exact token endpoint as their audience. |
+| Supports | The fixture obtains a user JWT and a service account JWT from Keycloak and checks audience of each JWT matches the exact OAuth2 token endpoint URL. | |
 | Command | `cargo test --locked -p test_federation --test keycloak_token_exchange --no-run` |
 | Expected runtime | Depends on the build cache. |
 | Expected output | Cargo builds the `keycloak_token_exchange` test executable. |
-| Current status | Compilation passed, and a separate run confirmed that an unreachable Keystone causes a failure rather than a skip. |
+| Current status | Passed test and merged to upstream |
 
 ### [7] External JWT exchange
 
@@ -226,7 +226,7 @@ __Limitations__
 - Clients that previously omitted `subject_token_type` must now send it.
 - PR #1575 was merged upstream.
 
-### [4] Keycloak JWT Test Setup
+### [4]  Keycloak JWT Fixture
 
 **Claims**
 
@@ -238,7 +238,6 @@ __Limitations__
 
 - The live run with Keycloak in k3s is still pending, so successful JWT issuance in that environment has not been verified.
 - The fixture does not submit the JWTs for exchange or check the resulting identities and roles.
-- PR #1646 is a draft and does not complete #1366.
 
 ### [5] External JWT Exchange
 
@@ -331,7 +330,7 @@ All OAuth 2.0 tokens, subject tokens, and application credentials require an `ex
 
 These tests cover the demo integration. They do not constitute a live external identity provider system test.
 
-#### Keycloak test setup — PR #1646 (draft)
+#### Keycloak JWT fixture — PR #1646 (merged)
 
 - `keycloak_issues_user_and_service_account_subjects` — prepares a user JWT and a service account JWT from Keycloak. It checks that both tokens name Keystone’s exact token endpoint as their audience and have distinct subject and token IDs.
-- The test compiled, and an unreachable Keystone caused it to fail rather than skip. The live k3s run is still pending. This test does not yet submit either JWT for exchange.
+- The fixture covers JWT issuancew and claim checks.
