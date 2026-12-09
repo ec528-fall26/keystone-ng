@@ -4,6 +4,17 @@
 
 **The TA will run this document.** If they cannot follow it, you lose points.
 
+This document describes the complete EC528 final-demo artifact: the upstream
+Keystone changes, the course-team integration work, and the experiments that
+exercise the resulting external-JWT exchange pipeline.
+
+The documentation lives in `ec528-fall26/keystone-ng`. The runnable Rust
+implementation and live test live in the separate
+[`millionsouls/keystone` repository](https://github.com/millionsouls/keystone),
+branch `final-demo`. The course repository contains
+patches and reports; it is not the code checkout used to run Cargo commands. The
+final product and pull requests live in [Sponsor IAM Product](https://github.com/cloud-plane/iam). 
+
 ## 1. Architecture
 
 ### Goal and threat model
