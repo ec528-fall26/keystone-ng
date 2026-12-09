@@ -91,21 +91,6 @@ is demo-branch integration work, not an upstream merge.
    issuer, audience, required claims, mapped name, domain scope, role, and
    expiry.
 
-### Review lessons
-
-- The algorithm review replaced a denylist with an explicit allowlist and
-  added wrong-key-type tests.
-- The replay-cache work was adapted to the shared `SingleUseStore` design
-  introduced during review; a full cache must preserve live entries rather
-  than evicting them.
-- Security depends on execution order as well as individual checks: validate
-  the algorithm before key lookup, match the mapping before reserving replay
-  capacity, and record the assertion before identity hydration.
-- The team kept work in small, reviewable PRs and used a separate demo branch
-  to integrate the complete flow before upstream review completed. The
-  contributors report upstream checks including Clippy, rustfmt, typos,
-  commit lint, DCO, unit tests, and deployment tests.
-
 ## 3. Setup
 _Exact dependencies, versions, and hardware assumptions. Written so that someone
 starting from a clean machine can follow it._
