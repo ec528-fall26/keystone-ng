@@ -147,92 +147,47 @@ locally is not feasable, the workflow results in the sponsor repository are publ
 at the link here: [Functional/Interoperability Testing](https://github.com/cloud-plane/iam/actions/runs/48119156978)
 
 ## 5. Claims and Limitations
-### [1] Allowed Algorithms
-**Claims**
-- A token whose `alg` is not on the profile's list is rejected before any key is looked up.
-- HS256/384/512 and `alg: none` are always rejected. A profile that lists one, or lists nothing, is invalid.
-- External profiles allow RS256 and ES256 by default, and a configured list (PS256, EdDSA) also works.
-- Keystone-native profiles allow only the configured algorithm.
-- A key of the wrong type for the algorithm is rejected.
-- A bad list gives `InvalidAlgorithmList`, and `InvalidProfile` is only for missing issuers or audiences.
+### Results reported for the final demo
 
-**Limitations**
-- The list is set in code, not per identity provider.
-- Only `verify_subject_token_jwt` is covered. The federation login code (`verify_jwt`) is not changed.
-- `verify_external_jwt` doesn't use these profiles yet. That is the next part of issue #1636.
-- The wrong-key-type tests only check what the crypto library already does.
-- #1639 is merged. #1642 is in review and could change.
+- **55/55 focused demonstration tests passing**
+- >**4,731 lines added**
+  across merged PRs (including tests and docs) and **1,435 core unit tests
+  passing**.
+- The default integration suite passed **350 tests** with 156 skipped.
+- The full Raft integration suite passed **500 tests** with 6 skipped.
+- The focused OAuth2-token-exchange/service-grant Raft selection passed
+  **15 tests**.
+- The deployed Keycloak test completed through the `github-ci` Skaffold
+  verification profile. On commit `eb0f477e`, the Actions job's `Run tests`
+  step, which invokes `skaffold verify` and includes the
+  `test-token-exchange-keycloak` target, passed. See the [CI job](https://github.com/cloud-plane/iam/actions/runs/47964349147/job/147134565155).
+- That same K3s job later reported five failures in its advisory Tempest
+  identity-compatibility step (credential/OAuth-consumer endpoints). That
+  step is configured `continue-on-error`; these failures are distinct from
+  the successful Skaffold `Run tests` step and do not establish an OAuth2
+  exchange failure.
 
-### [2] Replay Cache
-__Claims__
-- A second use of the same `jti` from the same domain and issuer is refused while the entry is live.
-- The same `jti` from another domain or issuer is not affected.
-- An entry stays until `exp` plus 60 seconds, then the `jti` is accepted again.
-- A full cache refuses new tokens and keeps live entries.
-- One issuer can't use up the space of the others.
-- The DPoP cache works as before.
+The exact commands, test scope, expected assertions, and rerun instructions
+are recorded in the experiment document. Counts may change as upstream tests
+are added.
 
-__Limitations__
-- Nothing calls the cache yet. The token endpoint still has to use it.
-- It is in memory in one process, so each node has its own cache and a restart empties it. External tokens live at most 5 minutes, so the gap is small.
-- Size limits are set in code, not read from the config.
-- The maintainer added a `SingleUseStore` trait (#1641) after #1640 was opened. The cache should implement it, so #1640 will be reworked.
-- A token without a `jti` can't be checked. Whether to reject those is not decided yet.
-- #1640 is in review and could change.
+### Limitations
 
-### [3] RFC 8693 Token Exchange Validation
-**Claims**
-
-- Keystone requires `subject_token_type`. A missing, empty, or unsupported value returns HTTP 400 with `invalid_request`.
-- Both exchange flows apply the per-client rate limit before checking the exchange parameters.
-- Unsupported resources return `invalid_target`, and unsupported scopes return `invalid_scope`.
-- A successful exchange includes `issued_token_type`, so the client knows it received an access token.
-
-**Limitations**
-
-- Declaring `jwt` does not allow tokens from external identity providers. 
-- The endpoint supports only the `openstack:api` scope for token exchange. Actor tokens and the `resource` parameter are not supported.
-- Clients that previously omitted `subject_token_type` must now send it.
-- PR #1575 was merged upstream.
-
-### [4]  Keycloak JWT Fixture
-
-**Claims**
-
-- The fixture is designed to get two JWTs from Keycloak: one for a user and one for a client account.
-- It checks that both tokens name Keystone’s exact `/token` URL as their only audience. It also checks the issuer, usernames, distinct subject and token IDs, and short lifetimes.
-- The test target compiled. A separate run confirmed that an unreachable Keystone makes the test fail instead of skipping.
-
-**Limitations**
-
-- The live run with Keycloak in k3s is still pending, so successful JWT issuance in that environment has not been verified.
-- The fixture does not submit the JWTs for exchange or check the resulting identities and roles.
-
-### [5] External JWT Exchange
-
-**Claims**
-
-- The demo connects external JWT verification, identity mapping, replay protection, and access-token issuance.
-- Native JWT subjects retain the native validation path. Native authorization failures do not fall through to external verification.
-- Identity providers are selected by issuer within the requested domain before fetching verification keys.
-- Mapping evaluation precedes replay insertion; replay insertion precedes identity hydration.
-- Issued tokens contain mapped identity information and effective roles, and cannot outlive the external assertion.
-- External assertions require a valid expiry and non-empty `jti`.
-- Focused tests cover successful exchange and rejection paths, including replay and unavailable replay protection.
-
-**Limitations**
-
-- The replay implementation is a cherry-picked development snapshot, not a finalized upstream dependency.
-- External exchange requires explicit opt-in to process-local replay protection. Protection is neither shared across nodes nor retained across restarts.
-- Identity providers configured only with `jwt_validation_pubkeys` are not supported by this exchange path; JWKS or discovery configuration is required.
-- The exchange handler's external-assertion profile uses its configured defaults; this change does not add per-identity-provider algorithm configuration.
-- The handler tests use mocked providers and local HTTP fixtures. The external-exchange success test inspects the minted token's claims but does not independently verify its signature.
-- The Keycloak fixture remains separate: obtaining JWTs does not demonstrate their successful exchange or downstream API acceptance.
-
-### [6] Service Grants and Token Expiration
-Service grants and issued tokens should all have an expiration time. Service-grant expiration should first use any user-applied expiration, then any preconfigured `max_access_lifetime` set by the client, and finally the default lifetime stated in `Config.oauth2` in `lib.rs`.
-
-All OAuth 2.0 tokens, subject tokens, and application credentials require an `expire_at` field. If none is provided, a default of 15 minutes is applied. Whether configured or defaulted, the lifetime must be in the future so that the token does not expire immediately upon issuance. If more than one valid lifetime is available, the shortest one is used.
+- Assertion replay protection in this demo is **node-local** and lost on
+  restart. It is not a guarantee against replay across Keystone nodes or
+  process restarts. The live test uses same-replica affinity to test the
+  current single-node behavior.
+- Enabling per-node replay protection requires explicit opt-in. The test
+  configuration enables it only for the test deployment.
+- The exchange path uses configured JWKS/discovery; IdPs configured only
+  with `jwt_validation_pubkeys` are not covered by this path.
+- Mapping rules must resolve to a supported authorization scope. A trusted
+  issuer alone does not grant access.
+- The separate service-grant expiry PR (cloud-plane/iam#1645) is not part of
+  the external JWT exchange itself.
+- The live test creates temporary Keycloak realms and Keystone domains and
+  cleans them up on normal completion. An interrupted test may require
+  cleanup by the operator.
 
 ### Functionality Tests Contributed to the Test Suites
 #### Verification tests (#1639)
