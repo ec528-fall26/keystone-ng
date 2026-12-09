@@ -59,68 +59,52 @@ is demo-branch integration work, not an upstream merge.
 3. Several additional PRs presented in Demo-3 have since been revised, iterated, and merged into the upstream.
 
 ## 2. Design decisions
-### 1. PR 1639/1642/1640
-**Background.** A JWT has a header, claims, and a signature. The signature shows that the identity provider issued the token and that it has not been changed; the `alg` header specifies how it was signed.
-- **RS256** is an RSA signature with SHA-256. The provider signs with a private key and Keystone checks with the public key.
-- **ES256** is the same idea with an elliptic curve (ECDSA, P-256), so the keys and signatures are smaller.
-- **HS256** uses one shared secret to sign and check. Keystone only has the provider's public key, so an attacker could use that public key as the secret and forge a token that passes. That is why HMAC is rejected.
-1. The single `expected_algorithm` argument of `verify_subject_token_jwt` is removed, and each profile has a list of allowed algorithms. Keystone-native profiles allow only the configured signing algorithm. External profiles allow RS256 and ES256, and `with_allowed_algorithms` can change that. The `alg` in the header is checked against the list before any key is looked up. HMAC, `alg: none` and an empty list are rejected.
-2. The maintainer asked for three changes in review, done in #1642. The HMAC check was a list of banned algorithms, so a new HMAC algorithm would get through. It is now a list of allowed ones (RS256/384/512, PS256/384/512, ES256/384, EdDSA). A bad list used `InvalidProfile`, whose message is about issuers and audiences, so it now has its own error, `InvalidAlgorithmList`. Tests were also added for a key of the wrong type (ES256 token with an RSA-only JWKS, RS256 token with an EC-only JWKS). The crypto library already rejects these, so no code changed. `crypto-inventory.md` is updated too.
-3. An external token is valid for a few minutes, so a copied one could be used again. The replay cache stores each accepted `jti` per domain and issuer until `exp` plus the 60-second clock skew, and refuses it a second time. When full, it refuses new tokens and never deletes live entries. Otherwise, an attacker could flood it to push out a copied token's entry and replay it. The DPoP cache logic moved into a general `ReplayCache` that both `DpopReplayCache` and the new `AssertionReplayCache` use. The nine existing DPoP tests are unchanged.
 
-### 2. Service Grants and Token Expirations
-**Background.** Although permanent tokens (those without an expiry) are not technically prohibited by RFC guidelines, they can present significant security risks if not handled properly. We require all tokens to have an expiry. If a token has none, we apply a default limit of 15 minutes. This applies to both subject tokens and application credentials.
+1. **Trust the configured issuer, not token-controlled URLs.** The unverified
+   `iss` claim is used only to find an enabled, domain-scoped IdP. Verification
+   keys are resolved from that IdP's configured JWKS URL or discovery document.
+2. **Use stricter rules for external assertions.** An external assertion must
+   have the exact Keystone token-endpoint audience, a valid short-lived
+   `exp`, and a non-empty `jti`. Missing expiry is not accepted for an external
+   JWT; the default expiry work for other token and credential paths does not
+   weaken this requirement.
+3. **Allowlist algorithms and key types.** An assertion cannot choose an
+   arbitrary verification algorithm. The profile's allowed algorithms are
+   checked before key selection; RS256 and ES256 are the external profile
+   defaults, and HMAC and `none` are rejected. A token signed with HS256 using
+   the public key as its secret must not be accepted.
+4. **Map before consuming replay capacity.** An assertion that cannot be
+   mapped is rejected without occupying cache space. Once mapping succeeds,
+   replay state is recorded before identity hydration so a replay cannot create
+   or synchronize an identity. For example, an issuer-specific rule can map a
+   verified `groups` claim to a Keystone role and project; another issuer's
+   rules do not apply to it.
+5. **Fail closed on replay-store problems.** The current demo backend is a
+   process-local cache and requires explicit opt-in. A replay, unavailable
+   store, or full store is never treated as a successful exchange. Full or
+   unavailable replay storage returns HTTP 503.
+6. **Keep the native path intact.** A native token that decodes but fails
+   authorization is not retried as an external assertion. This prevents
+   validation fallback from becoming an alternate trust path.
+7. **Verify the minted token in the live test.** The Keycloak test obtains
+   Keystone's published JWKS and validates the returned token's signature,
+   issuer, audience, required claims, mapped name, domain scope, role, and
+   expiry.
 
-For applications, we focus on the service-grant chain, one of two delegation-chain types in Keystone. A service grant is like "giving permission in advance."
+### Review lessons
 
-`User → create service-grant record → service redeems it → delegated access token`
-
-An authenticated user creates a grant naming a service client, project, and role set. The roles must be within both the user’s effective roles and the client’s delegation ceiling (grant creation).
-
-The service (e.g., Cinder) redeems the grant using the custom `urn:openstack:params:oauth:grant-type:service-grant` grant type. Redemption requires a matching SVID on the internal interface; Keystone rechecks the grant, grantor, and current roles (handler and core redemption). The token represents the user as `sub`, the service as `act`, and carries the grant and project in `delegation_context` (claim construction).
-
-Essentially, a user tells Keystone, "Let this service act for me on this project, with these roles." The service then proves its identity using a SPIFFE certificate and asks Keystone for a short-lived access token. Keystone checks that the grant is still valid and that the user still has the relevant roles. The token says who the user is (`sub`) and which service is acting (`act`). The service can request another token later by redeeming the grant again. Revoking the grant prevents future redemptions, though already-issued tokens remain usable until they expire.
-
-Permanent or overly long-lived service grants are dangerous because they violate the Principle of Least Privilege. Service tokens travel extensively across internal control plane networks to facilitate inter-service communication (e.g., Nova talking to Cinder or Neutron). If an internal control plane node is compromised, or if a service token accidentally leaks into debug logs or unencrypted databases, a permanent grant gives an attacker an indefinite, unexpiring key to cloud infrastructure.
-
-### 3. RFC 8693 Token Exchange Validation
-**Background.** In token exchange, `subject_token_type` tells Keystone what kind of token the client is sending, and `requested_token_type` tells Keystone what kind of token the client wants in return. Previously, Keystone read these fields without validating them. It also did not report the type of token issued in a successful response.
-
-**Validate the token types.** The first version allowed the `jwt` subject token type for token exchange, but an existing API test sent `access_token`. I changed the handler to use an explicit match that preserves support for `access_token`, checks the Keystone-specific type, and retains the existing JWT compatibility path. A missing, empty, or unsupported subject type now returns HTTP 400 with `invalid_request`.
-
-**Use the same rules across both exchange paths.** I added request validation for both standard and on-behalf-of flows. Keystone applies the per-client rate limit. Unsupported parameters now return errors that tell the client what went wrong. For example, an unsupported `resource` returns `invalid_target`.
-
-**Tell the client what was issued.** Successful exchanges include `issued_token_type`, so the client can identify the type of token it received. I also added regression tests for invalid inputs and successful responses.
-
-**Status.** [PR #1575](https://github.com/openstack-experimental/keystone/pull/1575) was merged upstream.
-
-### 4. Keycloak Test Setup for Token Exchange
-
-**Background.** Issue #1366 calls for testing token exchange with JWTs from a real identity provider. We need a test that obtains real input tokens from Keycloak for both a user and a client.
-
-1. **Use an isolated Keycloak realm.** The test creates a temporary realm, obtains a user JWT using the password grant and a client-account JWT using `client_credentials`, and then deletes the realm. It runs without Selenium.
-2. **Use the exact audience Keystone advertises.** The test uses Keystone’s advertised token endpoint as the sole audience for both JWTs. For example, if Keystone advertises `http://keystone-rs.local/v4/oauth2/default/token`, that exact URL must appear in `aud`. The test also checks the issuer, usernames, distinct subject and token IDs, and short token lifetimes.
-3. **Make setup failures visible.** The test fails rather than silently skipping when it cannot reach Keystone.
-
-**Status.** [PR #1646](https://github.com/openstack-experimental/keystone/pull/1646) was merged upstream, and the required `k3s-test` job passed. The fixture include JWT issuance and claim checks for #1366.
-
-### 5. External JWT exchange
-
-**Background** Earlier contributions supplied JWT verification, mapping, request validation, and replay-cache components. This change connects those components so an external assertion can be exchanged for a Keystone access token.
-
-1. **Preserve native-token validation.** JWT subjects first pass through the existing native validator. External verification is attempted only when the native driver cannot decode the token. A native token that fails authorization is not retried through another trust path.
-
-2. **Trust the issuer before fetching keys.** Keystone uses the assertion's unverified `iss` only to select a configured identity provider within the requested domain. It then obtains keys from the provider's JWKS URL or OIDC discovery configuration and verifies the assertion using the shared external-assertion profile. The audience must match Keystone's exact token endpoint. Invalid assertions and DPoP-bound subject tokens are rejected.
-
-3. **Match mapping rules before recording replay state.** Verified claims are flattened and evaluated against the issuer's enabled token-exchange mapping. The mapping must resolve one authorization scope, backed by valid resource records. Unmatched assertions do not consume replay-cache capacity.
-
-4. **Record replay state before identity hydration.** After a mapping matches, Keystone records the assertion's domain, issuer, and `jti`. Only then does it hydrate the mapped identity, including federated-user creation and group synchronization where applicable, and construct a validated security context.
-
-5. **Issue a new, bounded access token.** The token contains the mapped identity, effective roles, authorization scope, and mapping ruleset version. Its expiry is the earlier of the configured access-token expiry and the assertion's expiry. Keystone signs the token and emits a successful authentication audit event. The RFC 8693 response includes `issued_token_type`; this flow does not return an ID token or refresh token.
-
-6. **Require explicit opt-in for the demo replay backend.** The demo integrates the process-local cache from openstack-experimental/keystone#1640. External exchange fails closed unless `allow_per_node_assertion_replay` is enabled. Replayed assertions are rejected; unavailable or exhausted replay protection returns HTTP 503. Cache entries are not shared across nodes and are lost on restart.
-
-**Contribution boundary.** Commit `674904e6` supplies the demo-specific replay integration and native JWT compatibility changes. Commit `13ebc8b4` cherry-picks the collaborator's replay-cache implementation. These are separate from the original `oauth2-external-jwt-exchange` work and must be revisited when the upstream replay implementation is finalized. This split reflects the effort to develop a working end-to-end system while meeting rigorous review and testing requirements.
+- The algorithm review replaced a denylist with an explicit allowlist and
+  added wrong-key-type tests.
+- The replay-cache work was adapted to the shared `SingleUseStore` design
+  introduced during review; a full cache must preserve live entries rather
+  than evicting them.
+- Security depends on execution order as well as individual checks: validate
+  the algorithm before key lookup, match the mapping before reserving replay
+  capacity, and record the assertion before identity hydration.
+- The team kept work in small, reviewable PRs and used a separate demo branch
+  to integrate the complete flow before upstream review completed. The
+  contributors report upstream checks including Clippy, rustfmt, typos,
+  commit lint, DCO, unit tests, and deployment tests.
 
 ## 3. Setup
 _Exact dependencies, versions, and hardware assumptions. Written so that someone
